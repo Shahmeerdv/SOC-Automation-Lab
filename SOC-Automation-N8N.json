@@ -1,0 +1,321 @@
+{
+  "name": "My workflow 11",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "simulated-attack",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "c57f3784-4757-4995-97c7-cec0fdd983f3",
+      "name": "Webhook",
+      "webhookId": "0fa3df4a-772a-4624-9755-bde515f47a88"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 1. Get the raw log data, checking common n8n locations (body or root)\nconst inputData = $input.first().json;\nconst rawLog = (inputData.body && inputData.body.log) || inputData.log || \"\";\n\n// 2. Define the Regex pattern for an IPv4 address\nconst ipPattern = /\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b/;\n\n// 3. Search the log for a match\nconst match = rawLog.match(ipPattern);\n\n// 4. Decide what to return\nconst extractedIp = match ? match[0] : \"No IP found\";\n\n// 5. Return the final object for the next node\nreturn [{\n    attacker_ip: extractedIp,\n    original_log: rawLog,\n    extraction_status: match ? \"success\" : \"failed\",\n    timestamp: new Date().toISOString()\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        0
+      ],
+      "id": "f7a3227d-dfcf-4541-8aa3-81944b547d16",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "ipAddress": "={{ $json.attacker_ip }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-abuseipdb.abuseIpDb",
+      "typeVersion": 1,
+      "position": [
+        416,
+        0
+      ],
+      "id": "598be9e7-866f-4706-8273-5d0b5ba1c65a",
+      "name": "AbuseIPDB",
+      "credentials": {
+        "abuseIpDbApi": {
+          "id": "HyMUe2yxKFWRncYn",
+          "name": "AbuseIPDB account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "cceee37a-2044-4e65-951a-b4784e37a4b0",
+              "leftValue": "={{ $json.data.abuseConfidenceScore }}",
+              "rightValue": 50,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        624,
+        0
+      ],
+      "id": "4c39d518-cde3-4a66-bb10-c824eb4e8b40",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "authentication": "webhook",
+        "content": "=🛡️ Threat Blocked!\nAttacker IP: {{ $node[\"Code in JavaScript\"].json[\"attacker_ip\"] }}\nConfidence Score: {{ $node[\"AbuseIPDB\"].json[\"data\"][\"abuseConfidenceScore\"] }}%\nISP: {{ $node[\"AbuseIPDB\"].json[\"data\"][\"isp\"] }}\nLocation: {{ $node[\"AbuseIPDB\"].json[\"data\"][\"countryCode\"] }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.discord",
+      "typeVersion": 2,
+      "position": [
+        1056,
+        -128
+      ],
+      "id": "c58f93c7-f6f7-47af-80d0-9c06569bb00a",
+      "name": "Discord",
+      "webhookId": "b71deed6-8a7f-4709-88a9-ec0a744ab4e8",
+      "credentials": {
+        "discordWebhookApi": {
+          "id": "69QgB3ENbL7yhaB2",
+          "name": "Discord Webhook account 4"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "databasePage",
+        "databaseId": {
+          "__rl": true,
+          "value": "bd6c7a96-037b-4ab5-a879-e8d3115da246",
+          "mode": "list",
+          "cachedResultName": "SOC Incident Logs",
+          "cachedResultUrl": "https://www.notion.so/bd6c7a96037b4ab5a879e8d3115da246"
+        },
+        "propertiesUi": {
+          "propertyValues": [
+            {
+              "key": "Name|title",
+              "title": "={{ $node[\"Code in JavaScript\"].json[\"attacker_ip\"] }}"
+            },
+            {
+              "key": "Score|number",
+              "numberValue": "={{ $node[\"AbuseIPDB\"].json[\"data\"][\"abuseConfidenceScore\"] }}"
+            },
+            {
+              "key": "Timestamp|date",
+              "includeTime": "={{ $node[\"Code in JavaScript\"].json[\"timestamp\"] }}"
+            },
+            {
+              "key": "Country|rich_text",
+              "textContent": "={{ $node[\"AbuseIPDB\"].json[\"data\"][\"countryCode\"] }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2.2,
+      "position": [
+        832,
+        -96
+      ],
+      "id": "cdbe501a-189a-42c4-a726-3dbef38169a2",
+      "name": "Create a database page",
+      "credentials": {
+        "notionApi": {
+          "id": "Zhadi8xU7MPZYOcI",
+          "name": "Notion account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "mshahmeer86@gmail.com",
+        "subject": "=ACTION REQUIRED: Manual IP Block for {{ $node[\"Code in JavaScript\"].json[\"attacker_ip\"] }}",
+        "emailType": "text",
+        "message": "=Automatic block failed due to plan restrictions. Please manually block this IP in the Vercel Dashboard for shahmeer.tech. IP: {{ $node[\"Code in JavaScript\"].json[\"attacker_ip\"] }} Reason: {{ $node[\"AbuseIPDB\"].json[\"data\"][\"abuseConfidenceScore\"] }}% confidence attack.",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1264,
+        -128
+      ],
+      "id": "996233db-21cc-4bf7-81b3-bcaf9f94d7f2",
+      "name": "Send a message",
+      "webhookId": "2d1cb18a-59b9-4b14-a230-767528019813",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "BVdMhwsUHI2iVwAz",
+          "name": "Gmail account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": 1,
+        "unit": "hours"
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1472,
+        -128
+      ],
+      "id": "36613e8f-526a-42ca-8761-2bead642ec59",
+      "name": "Wait",
+      "webhookId": "3882828d-155c-48c4-8c8e-52e42a03cdf3"
+    },
+    {
+      "parameters": {
+        "authentication": "webhook",
+        "content": "=The cooling period for IP {{ $node[\"Code in JavaScript\"].json[\"attacker_ip\"] }} has finished.\nThe manual block should now be reviewed/removed.\nStatus: Closed.",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.discord",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        -128
+      ],
+      "id": "a5351fad-b996-4d7c-8dcd-199f07a91085",
+      "name": "Discord1",
+      "webhookId": "2e3d66da-10cf-4027-9b53-91182ab19ce3",
+      "credentials": {
+        "discordWebhookApi": {
+          "id": "69QgB3ENbL7yhaB2",
+          "name": "Discord Webhook account 4"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "AbuseIPDB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AbuseIPDB": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Create a database page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Discord": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create a database page": {
+      "main": [
+        [
+          {
+            "node": "Discord",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a message": {
+      "main": [
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "Discord1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "e54908c2-72cb-428b-91e5-1a8370955082",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "4e697a800132c47cd037f9565d236468b6c47782b83d3641c46ed7b37e5ecc5d"
+  },
+  "id": "zyPuDuF2ufnx0pItaxuGK",
+  "tags": []
+}
